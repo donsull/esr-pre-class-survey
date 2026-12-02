@@ -87,6 +87,7 @@ h3 { font: 500 1.5rem/1.2 var(--display); margin: 0 0 20px; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .q .tag { font-size: .8rem; font-weight: 600; color: var(--ink-3); margin: 0 0 8px; }
 .q legend { font: 500 1.5rem/1.3 var(--display); padding: 0; margin: 0 0 18px; text-wrap: balance; float: left; width: 100%; }
+.q legend .pre { display: block; margin-bottom: .8em; }
 .q .helper { clear: both; color: var(--ink-3); font-size: .9rem; margin: -8px 0 14px; }
 .opts { clear: both; display: flex; flex-direction: column; gap: 8px; }
 label.opt { display: flex; gap: 12px; align-items: flex-start; padding: 13px 15px; border: 1px solid var(--line); border-radius: 8px;
@@ -108,6 +109,10 @@ button.step:hover { background: var(--wash); color: var(--ink); }
 button.step.go { margin-left: auto; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.step.go:hover { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--on-accent); }
 .steps.left button.step.go { margin-left: 0; }
+/* Clear my answers: a small gray link on its own line under the buttons, so it is not the first thing a student sees */
+button.clear { flex-basis: 100%; text-align: right; background: none; border: 0; padding: 4px 0; cursor: pointer; font-size: .8rem; color: var(--ink-3); text-decoration: underline; }
+.steps.left button.clear { text-align: left; }
+button.clear:hover { color: var(--ink); }
 .finish p { font: 500 1.5rem/1.3 var(--display); margin: 0; }
 .empty { color: var(--ink-2); max-width: 58ch; margin: 0; }
 
@@ -161,6 +166,8 @@ details.sample p strong { color: var(--ink); }
   .sumrow { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .sumrow .ends { display: flex; }
 }
+.sumtools { display: flex; justify-content: flex-end; gap: 10px; margin: -8px 0 28px; }
+.sumtools button.step { padding: 8px 16px; font-size: .9rem; }
 .sumfoot { margin-top: 24px; }
 .sumfoot details.sample summary { border-color: var(--line); color: var(--ink-3); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -294,9 +301,14 @@ details.sample p strong { color: var(--ink); }
     return h + CAUTION + "</details>";
   }
 
+  // The level-of-structure questions open with the same sentence; it is set apart from the question by a blank line.
+  var PREAMBLE = "Structured processes can improve an organization's ability to get things done but too much structure can hinder action. ";
+  function legend(t) {
+    return t.indexOf(PREAMBLE) === 0 ? '<span class="pre">' + esc(PREAMBLE.trim()) + "</span>" + esc(t.slice(PREAMBLE.length)) : esc(t);
+  }
   function questionHtml(d, i) {
     var q = all(d), it = q[i], a = answers[it.qid];
-    var h = '<fieldset class="q">' + "<legend>" + esc(it.question) + "</legend>";
+    var h = '<fieldset class="q">' + "<legend>" + legend(it.question) + "</legend>";
     if (it.helper) h += '<p class="helper">' + esc(it.helper) + "</p>";
     h += '<div class="opts">';
     order(it).forEach(function (k) {
@@ -313,16 +325,18 @@ details.sample p strong { color: var(--ink); }
     });
     h += '</div></fieldset><div class="steps">';
     // Students can redo a driver: clears this tab's answers and returns to its first question. Not offered on the Summary tab.
-    if (q.some(isAnswered)) h += '<button class="step" data-clear="1">Clear my answers</button>';
     if (i > 0) h += '<button class="step" data-step="-1">Back</button>';
-    return h + '<button class="step go" data-step="1">Next</button></div>';
+    h += '<button class="step go" data-step="1">Next</button>';
+    if (q.some(isAnswered)) h += '<button class="clear" data-clear="1">Clear my answers</button>';
+    return h + "</div>";
   }
   function finishHtml(d, idx) {
     var s = status(d), next = idx + 1 === SUMMARY ? "Summary" : DATA.drivers[idx].name;   // idx is the tab; drivers[idx] is the next driver
     var h = '<div class="finish"><p>You have answered ' + s.allDone + " of " + s.allTotal + ' questions.</p><div class="steps left">';
-    if (s.allDone) h += '<button class="step" data-clear="1">Clear my answers</button>';
     h += '<button class="step" data-step="review">' + (s.allDone < s.allTotal ? "Go to the first unanswered question" : "Review my answers") + "</button>";
-    return h + '<button class="step go" data-tab="' + (idx + 1) + '">Continue to ' + esc(next) + "</button></div></div>";
+    h += '<button class="step go" data-tab="' + (idx + 1) + '">Continue to ' + esc(next) + "</button>";
+    if (s.allDone) h += '<button class="clear" data-clear="1">Clear my answers</button>';
+    return h + "</div></div>";
   }
   function resultHtml(d) {
     var s = status(d), h = '<aside class="result" aria-live="polite">';
@@ -378,8 +392,92 @@ details.sample p strong { color: var(--ink); }
       }, function () {});
     } catch (e) {}
   }
+  // Download and Share on the Summary tab: the summary is drawn as a freestanding picture (PNG) in the browser.
+  // Always drawn on white, whatever the page's theme. Share is offered only where the browser can share a file.
+  var EXPORT_HEAD = "How your answers compare to more than 20,000 leaders across more than 800 companies and 40 industries";
+  var EXPORT_CAUTION = "This assessment is based on a single respondent. A robust assessment of an organization requires surveying leaders across levels and across teams.";
+  var EXPORT_MORE = "To learn more about how companies improve their flexible execution, go to ", EXPORT_SITE = "www.culturex.com";
+  var EXPORT_FILE = "Seven drivers of flexible execution summary.png";
+  function canShareFile() {
+    try { return !!navigator.canShare && navigator.canShare({ files: [new File([""], EXPORT_FILE, { type: "image/png" })] }); } catch (e) { return false; }
+  }
+  function wrap(c, text, width) {
+    var words = text.split(" "), lines = [], line = "";
+    words.forEach(function (w) {
+      var t = line ? line + " " + w : w;
+      if (line && c.measureText(t).width > width) { lines.push(line); line = w; } else line = t;
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+  function drawSummary(canvas, height) {
+    var W = 1200, M = 56, K = 2, c = canvas.getContext("2d");
+    var SERIF = '"Times New Roman", Times, serif', SANS = SERIF;   // one typeface throughout the picture (Don, 2 DEC 26)
+    var INK = "#141a22", INK2 = "#47505e", INK3 = "#6a7381", LINE = "#e2e5ea", STRONG = "#c5cad3", RED = "#8b1a2b";
+    var COLORS = ["#d9534f", "#eda08c", "#f0d264", "#a5cf8a", "#43a047"];
+    var NAME_W = 190, DEF_X = M + NAME_W + 28, BAND_W = 400, BAND_X = W - M - BAND_W, DEF_W = BAND_X - 28 - DEF_X, CELL = (BAND_W - 12) / 5;
+    canvas.width = W * K; canvas.height = height * K;
+    c.scale(K, K); c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, height); c.textBaseline = "alphabetic";
+    function rule(y, color) { c.fillStyle = color; c.fillRect(M, y, W - 2 * M, 1); }
+    function box(x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+    var y = M + 34;
+    c.fillStyle = INK; c.font = "500 40px " + SERIF; c.fillText("The Seven Drivers of Flexible Execution", M, y);
+    y += 34; c.fillStyle = INK2; c.font = "400 19px " + SANS; c.fillText(EXPORT_HEAD, M, y);
+    y += 46; c.font = "700 14px " + SANS; c.textAlign = "center";
+    // Two-line labels, as on the Summary tab; a one-line label sits on the lower line.
+    [["Bottom", "20%"], ["Below", "average"], ["", "Average"], ["Above", "average"], ["Top", "20%"]].forEach(function (b, i) {
+      var x = BAND_X + i * (CELL + 3) + CELL / 2; c.fillText(b[0], x, y); c.fillText(b[1], x, y + 17);
+    });
+    c.textAlign = "left"; y += 29; rule(y, STRONG);
+    DATA.drivers.forEach(function (d) {
+      var s = status(d), note = "";
+      if (s.need) note = "Needs the promotion question on " + s.need;
+      else if (!s.complete) note = s.allTotal ? s.allDone + " of " + s.allTotal + " answered" : "";
+      else if (s.band === null) note = 'Too many "Don\'t know" answers';
+      c.font = "400 17px " + SANS; var lines = wrap(c, d.definition, DEF_W);
+      var h = Math.max(lines.length * 21, 40, note ? 46 : 0) + 26, mid = y + h / 2;
+      c.fillStyle = INK; c.font = "500 21px " + SERIF; c.fillText(d.name, M, mid + (note ? -3 : 7));
+      if (note) { c.fillStyle = INK3; c.font = "400 14px " + SANS; c.fillText(note, M, mid + 17); }
+      c.fillStyle = INK2; c.font = "400 17px " + SANS;
+      lines.forEach(function (l, i) { c.fillText(l, DEF_X, mid - lines.length * 21 / 2 + 15 + i * 21); });
+      for (var i = 0; i < 5; i++) {
+        var x = BAND_X + i * (CELL + 3), you = i === s.band;
+        c.globalAlpha = s.band === null || you ? 1 : .18; c.fillStyle = COLORS[i]; box(x, mid - 18, CELL, 36, 4); c.fill(); c.globalAlpha = 1;
+        if (you) { c.strokeStyle = INK; c.lineWidth = 3; box(x - 3.5, mid - 21.5, CELL + 7, 43, 6); c.stroke(); }
+      }
+      y += h; rule(y, LINE);
+    });
+    y += 40; c.font = "500 18px " + SANS; c.fillStyle = INK; c.fillText(EXPORT_MORE, M, y);
+    c.fillStyle = RED; c.fillText(EXPORT_SITE, M + c.measureText(EXPORT_MORE).width, y);
+    y += 44; c.font = "400 13px " + SANS; c.fillStyle = INK3; c.fillText(EXPORT_CAUTION, M, y);
+    return y + M - 8;
+  }
+  function summaryImage() {
+    return Promise.resolve().then(function () {
+      var canvas = document.createElement("canvas");
+      drawSummary(canvas, drawSummary(canvas, 10));   // first pass measures the height, second draws
+      return new Promise(function (ok) { canvas.toBlob(ok, "image/png"); });
+    });
+  }
+  function exportSummary(how) {
+    summaryImage().then(function (blob) {
+      if (!blob) return;
+      if (how === "share") {
+        navigator.share({ files: [new File([blob], EXPORT_FILE, { type: "image/png" })], title: "The Seven Drivers of Flexible Execution" }).catch(function () {});
+        return;
+      }
+      var a = document.createElement("a"), url = URL.createObjectURL(blob);
+      a.href = url; a.download = EXPORT_FILE; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    });
+  }
   function summaryHtml() {
-    var h = '<div class="sumlist"><div class="sumhead"><span></span><span></span><div class="bandhead" aria-hidden="true">' +
+    var h = "";
+    if (DATA.drivers.some(function (d) { return status(d).complete; })) {
+      h += '<div class="sumtools"><button class="step" data-export="download">Download</button>' +
+        (canShareFile() ? '<button class="step" data-export="share">Share</button>' : "") + "</div>";
+    }
+    h += '<div class="sumlist"><div class="sumhead"><span></span><span></span><div class="bandhead" aria-hidden="true">' +
       "<span>Bottom<br>20%</span><span>Below<br>average</span><span>Average</span><span>Above<br>average</span><span>Top<br>20%</span></div></div>";
     DATA.drivers.forEach(function (d, i) {
       var s = status(d), note = "";
@@ -421,6 +519,8 @@ details.sample p strong { color: var(--ink); }
   document.addEventListener("click", function (e) {
     var t = e.target.closest("[data-tab]");
     if (t) { e.preventDefault(); go(+t.getAttribute("data-tab")); return; }
+    var x = e.target.closest("[data-export]");
+    if (x) { exportSummary(x.getAttribute("data-export")); return; }
     if (e.target.closest("[data-clear]")) {
       clearTimeout(timer); all(DATA.drivers[current - 1]).forEach(function (it) { delete answers[it.qid]; });
       save(); pos[current] = 0; render(false); sync(); return;
