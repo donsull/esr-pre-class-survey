@@ -134,6 +134,7 @@ button.clear:hover { color: var(--ink); }
 .ends { display: flex; justify-content: space-between; margin-top: 8px; font-size: .78rem; line-height: 1.25; color: var(--ink-2); font-weight: 500; }
 .ends span:last-child { text-align: right; }
 .meter { height: 4px; background: var(--band); border-radius: 2px; overflow: hidden; margin: 22px 0 8px; }
+.meter.solo { margin: 0; height: 6px; border-radius: 3px; }
 .meter i { display: block; height: 100%; background: var(--accent); }
 .small { font-size: 1rem; color: var(--ink-2); margin: 0; }
 details.sample { margin-top: 20px; }
@@ -338,11 +339,15 @@ details.sample p strong { color: var(--ink); }
     if (s.allDone) h += '<button class="clear" data-clear="1">Clear my answers</button>';
     return h + "</div></div>";
   }
+  // While questions are open the panel shows only the progress tracker; the comparison appears once every
+  // question on the tab is answered, so its arrival is noticed (Charlie's review, 2 DEC 26).
   function resultHtml(d) {
     var s = status(d), h = '<aside class="result" aria-live="polite">';
-    var track = s.allTotal ? '<div class="meter"><i style="width:' + (s.allDone / s.allTotal * 100) + '%"></i></div><p class="small">You have answered ' +
-      s.allDone + " of " + s.allTotal + " questions</p>" : "";
     if (!d.benchmark && !s.allTotal) return h + '<p class="head">No questions yet for this driver.</p></aside>';
+    if (s.allDone < s.allTotal) {
+      return h + '<p class="head">You have answered ' + s.allDone + " of " + s.allTotal + ' questions</p><div class="meter solo"><i style="width:' +
+        (s.allDone / s.allTotal * 100) + '%"></i></div></aside>';
+    }
     h += '<p class="head">' + (d.benchmark ? "How your answers compare to more than 20,000 leaders across more than 800 companies and 40 industries" : "How your answers score") + "</p>";
     if (s.need) h += '<p class="small">This result also uses your answer to the promotion question on the ' + esc(s.need) + " tab.</p>" + strip(null, true);
     else if (!s.complete) h += strip(null, true);
@@ -351,7 +356,7 @@ details.sample p strong { color: var(--ink); }
       h += '<p class="verdict">' + BANDS[s.band] + "</p>" + strip(s.band, true);
       if (s.scored < s.of) h += '<p class="small" style="margin-top:14px">Based on ' + s.scored + " of " + s.of + ' scored answers. "Don\'t know" answers are left out.</p>';
     }
-    return h + track + sampleHtml(d) + "</aside>";
+    return h + sampleHtml(d) + "</aside>";
   }
   function driverHtml(d, idx) {
     var q = all(d), h = '<section class="intro"><h2>' + esc(d.name) + '</h2><p class="definition">' + esc(d.definition) + "</p></section>" +
